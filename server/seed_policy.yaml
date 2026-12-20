@@ -1,0 +1,55 @@
+schema_version: 1
+workspace: acme
+defaults:
+  outcome: deny
+  outage: fail_closed
+  approval_timeout_minutes: 15
+agents:
+  claude-code:
+    allow:
+      - read_file
+      - search
+      - bash(git status)
+      - bash(git diff *)
+      - bash(npm *)
+      - bash(docker compose up *)
+    ask:
+      - bash(git push *)
+      - write_file(migrations/*)
+      - bash(docker compose down *)
+    deny:
+      - bash(rm -rf *)
+      - bash(curl *)
+      - write_file(.env*)
+      - read_file(secrets/*)
+      - read_file(*.pem)
+    limits:
+      max_calls_per_day: 5000
+      max_spend_usd: 50
+  opencode:
+    allow:
+      - read_file
+      - search
+      - write_file(src/*)
+      - bash(npm test*)
+      - bash(git status)
+    ask:
+      - bash(git commit *)
+      - write_file(migrations/*)
+    deny:
+      - bash(rm -rf *)
+      - bash(curl *)
+      - write_file(.env*)
+      - read_file(secrets/*)
+    limits:
+      max_calls_per_day: 3000
+      max_spend_usd: 30
+  support-agent:
+    allow:
+      - mcp(zendesk:ticket.read)
+      - mcp(zendesk:ticket.update)
+    deny:
+      - mcp(stripe:*)
+      - mcp(postgres:*)
+    limits:
+      max_calls_per_day: 20000

@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-12-18T09:21:10.Z",
+  "note": "Measured locally by bench/run.py. Estimates use chars/4 as the token proxy.",
+  "overhead": {
+    "policy_tokens_estimate": 289,
+    "toolgate_overhead_tokens": 0,
+    "requests_per_day_assumed": 200,
+    "workdays_per_month_assumed": 22,
+    "monthly_tokens_before": 1271600,
+    "monthly_tokens_after": 0,
+    "monthly_usd_before": 3.81,
+    "basis": "policy YAML chars / 4 as an instruction block; input tokens at $3 per 1M"
+  },
+  "denied_context": {
+    "samples": [
+      {
+        "name": "build log",
+        "chars": 9490,
+        "tokens_estimate": 2372
+      },
+      {
+        "name": "json api result",
+        "chars": 8891,
+        "tokens_estimate": 2222
+      },
+      {
+        "name": "diff-like output",
+        "chars": 7230,
+        "tokens_estimate": 1807
+      }
+    ],
+    "median_tokens_estimate": 2222,
+    "basis": "stdout chars / 4 of representative deterministic tool outputs; one denied call keeps output of this size out of the context"
+  },
+  "storage": {
+    "bytes_per_event": 450,
+    "events_measured": 133,
+    "source": "server/data/toolgate.db",
+    "basis": "mean json length of stored event rows (metadata only)"
+  },
+  "latency": {
+    "evaluate_us_mean": 16.9,
+    "evaluate_iterations": 2000,
+    "http_health_ms_mean": 3.2,
+    "basis": "time.perf_counter around evaluate() in-process; HTTP = GET /api/health round trip"
+  }
+}

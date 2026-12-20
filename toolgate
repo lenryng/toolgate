@@ -1,0 +1,4 @@
+#!/bin/sh
+# Toolgate CLI launcher — runs toolgate_core.cli from the repo's core/ package.
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+PYTHONPATH="$ROOT/core${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m toolgate_core.cli "$@"

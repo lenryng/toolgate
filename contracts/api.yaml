@@ -1,0 +1,386 @@
+# Toolgate local API v0 — frozen contract. Base: http://127.0.0.1:8787/api
+# All bodies JSON (UTF-8). Errors: {"error": "<message>"} with 400|404|409|422. CORS: *.
+openapi: 3.0.3
+info:
+  title: Toolgate local API
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:8787
+paths:
+  /api/health:
+    get:
+      summary: Liveness + active policy version
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version, policy_version]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  version: { type: string, example: "0.1.0" }
+                  policy_version: { type: string, example: "ab12cd34ef56" }
+
+  /api/overview:
+    get:
+      summary: Dashboard landing payload
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+
+  /api/events:
+    get:
+      summary: List events (newest first)
+      parameters:
+        - { name: agent, in: query, schema: { type: string } }
+        - { name: decision, in: query, schema: { type: string, enum: [allow, ask, deny] } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 500 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events, total]
+                properties:
+                  events: { type: array, items: { $ref: "#/components/schemas/Event" } }
+                  total: { type: integer }
+
+  /api/events/ingest:
+    post:
+      summary: Ingest events (from CLI / demo). Idempotent by event id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events: { type: array, items: { $ref: "#/components/schemas/Event" } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, duplicates, approvals_created]
+                properties:
+                  accepted: { type: integer }
+                  duplicates: { type: integer }
+                  approvals_created: { type: integer }
+
+  /api/agents:
+    get:
+      summary: Agents known from the active policy and from events
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents]
+                properties:
+                  agents: { type: array, items: { $ref: "#/components/schemas/AgentSummary" } }
+
+  /api/agents/{name}:
+    get:
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agent, policy, usage, events]
+                properties:
+                  agent: { $ref: "#/components/schemas/AgentSummary" }
+                  policy:
+                    type: object
+                    properties:
+                      allow: { type: array, items: { type: string } }
+                      ask: { type: array, items: { type: string } }
+                      deny: { type: array, items: { type: string } }
+                      limits:
+                        type: object
+                        properties:
+                          max_calls_per_day: { type: integer }
+                          max_spend_usd: { type: number }
+                  usage:
+                    type: object
+                    properties:
+                      calls_24h: { type: integer }
+                      calls_today: { type: integer }
+                      blocked_24h: { type: integer }
+                  events: { type: array, items: { $ref: "#/components/schemas/Event" } }
+        "404": { description: unknown agent }
+
+  /api/agents/{name}/pause:
+    post:
+      summary: Kill switch — pause or resume an agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paused]
+              properties:
+                paused: { type: boolean }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  agent: { $ref: "#/components/schemas/AgentSummary" }
+
+  /api/policy:
+    get:
+      summary: Active policy (raw YAML + parsed)
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, yaml, parsed]
+                properties:
+                  version: { type: string }
+                  yaml: { type: string }
+                  parsed: { type: object }
+
+    put:
+      summary: Validate + save a new policy version (activates it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [yaml]
+              properties:
+                yaml: { type: string }
+                note: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, previous_version, created_at]
+                properties:
+                  version: { type: string }
+                  previous_version: { type: string, nullable: true }
+                  created_at: { type: string }
+        "422":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/policy/versions:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions]
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        version: { type: string }
+                        created_at: { type: string }
+                        active: { type: boolean }
+                        note: { type: string }
+
+  /api/policy/dry-run:
+    post:
+      summary: Evaluate a candidate YAML against the last 500 events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [yaml]
+              properties:
+                yaml: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [would_allow, would_ask, would_deny, changed, evaluated]
+                properties:
+                  evaluated: { type: integer }
+                  would_allow: { type: integer }
+                  would_ask: { type: integer }
+                  would_deny: { type: integer }
+                  changed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        event_id: { type: string }
+                        agent: { type: string }
+                        tool: { type: string }
+                        args_preview: { type: string }
+                        from: { type: string }
+                        to: { type: string }
+                        rule: { type: string }
+        "422": { $ref: "#/components/schemas/Error" }
+
+  /api/approvals:
+    get:
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, denied, expired, all], default: pending } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approvals]
+                properties:
+                  approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+
+  /api/approvals/{id}/decide:
+    post:
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, by]
+              properties:
+                action: { type: string, enum: [approve_once, approve_1h, deny] }
+                by: { type: string, example: "alice@acme.test" }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approval]
+                properties:
+                  approval: { $ref: "#/components/schemas/Approval" }
+        "404": { $ref: "#/components/schemas/Error" }
+        "409": { $ref: "#/components/schemas/Error" }
+
+  /api/audit:
+    get:
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: agent, in: query, schema: { type: string } }
+        - { name: decision, in: query, schema: { type: string, enum: [allow, ask, deny] } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, summary, policy_versions]
+                properties:
+                  rows: { type: array, items: { $ref: "#/components/schemas/Event" } }
+                  summary:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      allowed: { type: integer }
+                      asked: { type: integer }
+                      denied: { type: integer }
+                  policy_versions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        version: { type: string }
+                        created_at: { type: string }
+                        active: { type: boolean }
+
+  /api/audit/export.csv:
+    get:
+      summary: CSV export (Content-Type text/csv). Filters same as /api/audit.
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema: { type: string }
+
+components:
+  schemas:
+    Event:
+      $ref: "./events.schema.json"
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    AgentSummary:
+      type: object
+      required: [name, status, last_seen, calls_24h, blocked_24h, pending_approvals, paused, policy_version]
+      properties:
+        name: { type: string }
+        status: { type: string, enum: [online, idle, paused] }
+        last_seen: { type: string, nullable: true }
+        calls_24h: { type: integer }
+        blocked_24h: { type: integer }
+        pending_approvals: { type: integer }
+        paused: { type: boolean }
+        policy_version: { type: string }
+      description: "status: paused if paused; online if last_seen within 15 min; else idle."
+    Approval:
+      type: object
+      required: [id, event_id, agent, tool, args_preview, rule, status, created_at, expires_at]
+      properties:
+        id: { type: string, pattern: "^apr_[0-9a-f]{12}$" }
+        event_id: { type: string }
+        agent: { type: string }
+        tool: { type: string }
+        args_preview: { type: string }
+        rule: { type: string }
+        status: { type: string, enum: [pending, approved, denied, expired] }
+        created_at: { type: string }
+        expires_at: { type: string }
+        decided_by: { type: string, nullable: true }
+        decided_at: { type: string, nullable: true }
+        action: { type: string, nullable: true, enum: [approve_once, approve_1h, deny, null] }
+    Overview:
+      type: object
+      required: [stats, agents, recent_events, policy_version]
+      properties:
+        stats:
+          type: object
+          required: [calls_24h, blocked_24h, pending_approvals, active_agents]
+          properties:
+            calls_24h: { type: integer }
+            blocked_24h: { type: integer }
+            pending_approvals: { type: integer }
+            active_agents: { type: integer }
+        agents: { type: array, items: { $ref: "#/components/schemas/AgentSummary" } }
+        recent_events: { type: array, items: { $ref: "#/components/schemas/Event" } }
+        policy_version: { type: string }
+
+# Storage (SQLite, server/data/toolgate.db)
+x-storage:
+  events: "id TEXT PRIMARY KEY, ts TEXT, workspace TEXT, agent TEXT, tool TEXT, args_digest TEXT, args_preview TEXT, args_json TEXT NULL, decision TEXT, rule TEXT, policy_version TEXT, source TEXT, duration_ms INTEGER NULL, approval_status TEXT, approver TEXT NULL, decided_at TEXT NULL, meta_json TEXT NULL"
+  policies: "version TEXT PRIMARY KEY, yaml TEXT, created_at TEXT, active INTEGER, note TEXT"
+  approvals: "id TEXT PRIMARY KEY, event_id TEXT, agent TEXT, tool TEXT, args_preview TEXT, rule TEXT, status TEXT, created_at TEXT, expires_at TEXT, decided_by TEXT NULL, decided_at TEXT NULL, action TEXT NULL"
+  agents_state: "name TEXT PRIMARY KEY, paused INTEGER DEFAULT 0"

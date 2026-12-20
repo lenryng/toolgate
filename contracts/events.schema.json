@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "toolgate/events.schema.json",
+  "title": "Toolgate event (one tool-call decision)",
+  "type": "object",
+  "required": [
+    "id", "ts", "workspace", "agent", "tool", "args_digest", "args_preview",
+    "decision", "rule", "policy_version", "source", "approval_status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^evt_[0-9a-f]{12}$" },
+    "ts": { "type": "string", "format": "date-time", "description": "UTC ISO-8601, millisecond precision, Z suffix. Example: 2026-12-17T23:59:59.123Z" },
+    "workspace": { "type": "string", "example": "acme" },
+    "agent": { "type": "string", "example": "claude-code" },
+    "tool": { "type": "string", "examples": ["bash", "read_file", "write_file", "search", "mcp:stripe:refund.create"] },
+    "args_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "args_preview": { "type": "string", "maxLength": 200, "description": "Human-readable, truncated to 200 chars. bash → command; file tools → path; mcp → 'server:tool <compact args>'" },
+    "args": { "type": ["object", "null"], "description": "Optional raw args. Only present when policy opts in (capture_args); omitted/null by default." },
+    "decision": { "enum": ["allow", "ask", "deny"] },
+    "rule": { "type": "string", "description": "'<list>:<rule>' e.g. 'deny:bash(rm -rf *)' or 'default:deny'" },
+    "policy_version": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "source": { "enum": ["cli", "hook", "mcp_proxy", "demo"] },
+    "duration_ms": { "type": ["integer", "null"], "minimum": 0 },
+    "approval_status": { "enum": ["none", "pending", "approved", "denied", "expired"] },
+    "approver": { "type": ["string", "null"] },
+    "decided_at": { "type": ["string", "null"] },
+    "meta": { "type": "object", "description": "Free-form, never secrets. e.g. {\"cwd\": \"...\", \"session\": \"...\"}" }
+  },
+  "x-approval-rule": "allow/deny events have approval_status 'none'. ask events are created with 'pending'; the server creates an approval row and later mirrors approved|denied|expired onto the event."
+}
